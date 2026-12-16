@@ -1,0 +1,182 @@
+{% extends "base.html" %}
+{% block content %}
+<div class="card mb-4">
+    <div class="d-flex align-items-center gap-3 mb-3 flex-wrap">
+        <div class="profile-photo-lg" style="width: 72px; height: 72px; font-size: 1.7rem;">
+            {% if user.photo_url %}
+                <img src="{{ user.photo_url }}" alt="{{ user.username }}">
+            {% else %}
+                {{ user.username[0] }}
+            {% endif %}
+        </div>
+        <div>
+            <h4 class="mb-1">{{ user.username }}, {{ user.age }} лет</h4>
+            <small class="text-muted">Дата рождения: {{ user.birth_date }} (Статус 18+ подтверждён)</small>
+        </div>
+    </div>
+
+    {% if saved %}
+    <div class="alert alert-success py-2">Анкета и фото успешно обновлены!</div>
+    {% endif %}
+
+    <form method="post" action="/profile/update" enctype="multipart/form-data">
+        <div class="row" style="gap: 12px;">
+            <div class="col-md-6" style="flex: 2 1 280px;">
+                <label class="form-label">О себе и интересах</label>
+                <input type="text" name="bio" value="{{ user.bio }}" placeholder="Расскажите немного о себе..." class="form-control mb-0">
+            </div>
+            <div class="col-md-6" style="flex: 1 1 220px;">
+                <label class="form-label">Обновить фото профиля</label>
+                <input type="file" name="photo" accept="image/*" class="form-control mb-0" style="padding: 8px;">
+            </div>
+        </div>
+        <button type="submit" class="btn btn-primary btn-sm mt-3">Сохранить изменения</button>
+    </form>
+</div>
+
+<div class="row">
+    <div class="col-md-6">
+        <h5 class="mb-3">Входящие отклики на мои планы</h5>
+        {% for r in incoming_responses %}
+        <div class="card mb-3">
+            <div>
+                <div class="d-flex justify-content-between">
+                    <h6 class="fw-bold">{{ r.plan.title }}</h6>
+                    <span class="badge {% if r.status == 'Подтверждена' %}bg-success{% elif r.status == 'Ожидает решения' %}bg-warning{% else %}bg-danger{% endif %}">
+                        {{ r.status }}
+                    </span>
+                </div>
+                <p class="mb-2 small">
+                    От: <b style="cursor: pointer; text-decoration: underline;" onclick="openUserModal('{{ r.participant.username }}', '{{ r.participant.age }}', '{{ r.participant.bio | replace('\n', ' ') | replace('\'', '') }}', '{{ r.participant.photo_url }}')">{{ r.participant.username }} ({{ r.participant.age }} лет)</b>
+                    | Дата: {{ r.plan.plan_date }}
+                </p>
+
+                {% if r.is_original_time %}
+                    <p class="mb-2">Участник согласен на исходное время: <b>{{ r.plan.plan_time }}</b></p>
+                    {% if r.status == 'Ожидает решения' %}
+                    <form method="post" action="/responses/{{ r.id }}/author_action" class="d-flex gap-2">
+                        <button name="action" value="accept_original" class="btn btn-sm btn-success">Принять</button>
+                        <button name="action" value="reject" class="btn btn-sm btn-outline-danger">Отклонить</button>
+                    </form>
+                    {% endif %}
+                {% else %}
+                    <p class="mb-2">Предложено альтернативное время: <b>{{ r.alt_time_1 }}</b> {% if r.alt_time_2 %}или <b>{{ r.alt_time_2 }}</b>{% endif %}</p>
+                    {% if r.selected_time %}
+                        <p class="text-primary small mb-2">Вы выбрали: <b>{{ r.selected_time }}</b> {% if r.status == 'Ожидает решения' %}(ждём подтверждения участника){% endif %}</p>
+                    {% endif %}
+
+                    {% if r.status == 'Ожидает решения' and not r.selected_time %}
+                    <form method="post" action="/responses/{{ r.id }}/author_action" class="d-flex flex-wrap gap-2">
+                        <input type="hidden" name="action" value="select_alt">
+                        <button name="chosen_time" value="{{ r.alt_time_1 }}" class="btn btn-sm btn-primary">Выбрать {{ r.alt_time_1 }}</button>
+                        {% if r.alt_time_2 %}
+                        <button name="chosen_time" value="{{ r.alt_time_2 }}" class="btn btn-sm btn-primary">Выбрать {{ r.alt_time_2 }}</button>
+                        {% endif %}
+                    </form>
+                    <form method="post" action="/responses/{{ r.id }}/author_action" class="mt-2">
+                        <button name="action" value="reject" class="btn btn-sm btn-outline-danger">Отклонить отклик</button>
+                    </form>
+                    {% endif %}
+                {% endif %}
+
+                {% if r.status == 'Подтверждена' %}
+                <div class="mt-3 pt-2 border-top d-flex gap-2">
+                    <a href="/chat/{{ r.id }}" class="btn btn-sm btn-success">Открыть чат ({{ r.selected_time }})</a>
+                    <form method="post" action="/responses/{{ r.id }}/cancel">
+                        <button class="btn btn-sm btn-outline-danger">Отменить встречу</button>
+                    </form>
+                </div>
+                {% endif %}
+            </div>
+        </div>
+        {% else %}
+        <p class="text-muted">Пока нет откликов на ваши планы.</p>
+        {% endfor %}
+
+        <h5 class="mt-4 mb-3">Мои созданные планы</h5>
+        {% for p in my_plans %}
+        <div class="card mb-2" style="padding: 14px 18px;">
+            <div class="d-flex justify-content-between align-items-center flex-wrap gap-2">
+                <div>
+                    <b>{{ p.title }}</b> ({{ p.plan_date }} {{ p.plan_time }})
+                    {% if p.is_promoted %}<span class="badge bg-warning">ТОП</span>{% endif %}
+                </div>
+                <div class="d-flex gap-2">
+                    {% if not p.is_promoted %}
+                    <form method="post" action="/plans/{{ p.id }}/promote">
+                        <button class="btn btn-sm btn-outline-warning">Продвинуть</button>
+                    </form>
+                    {% endif %}
+                    <form method="post" action="/plans/{{ p.id }}/delete">
+                        <button class="btn btn-sm btn-outline-danger">Убрать с главной</button>
+                    </form>
+                </div>
+            </div>
+        </div>
+        {% else %}
+        <p class="text-muted">У вас пока нет активных планов в ленте.</p>
+        {% endfor %}
+    </div>
+
+    <div class="col-md-6">
+        <h5 class="mb-3">Мои отклики на чужие планы</h5>
+        {% for r in my_responses %}
+        <div class="card mb-3">
+            <div>
+                <div class="d-flex justify-content-between">
+                    <h6 class="fw-bold">{{ r.plan.title }}</h6>
+                    <span class="badge {% if r.status == 'Подтверждена' %}bg-success{% elif r.status == 'Ожидает решения' %}bg-warning{% else %}bg-danger{% endif %}">
+                        {{ r.status }}
+                    </span>
+                </div>
+                <p class="mb-1 small">Автор: <b>{{ r.plan.author.username }}</b> | Дата: {{ r.plan.plan_date }}</p>
+
+                {% if not r.is_original_time and r.selected_time and r.status == 'Ожидает решения' %}
+                <div class="alert alert-warning py-2 mt-2">
+                    Автор выбрал время: <b>{{ r.selected_time }}</b>. Подтвердите встречу, чтобы открыть чат!
+                    <form method="post" action="/responses/{{ r.id }}/confirm_alt" class="mt-2">
+                        <button class="btn btn-sm btn-success">Подтвердить {{ r.selected_time }}</button>
+                    </form>
+                </div>
+                {% endif %}
+
+                {% if r.status == 'Подтверждена' %}
+                <div class="mt-3 pt-2 border-top d-flex gap-2">
+                    <a href="/chat/{{ r.id }}" class="btn btn-sm btn-success">Открыть чат ({{ r.selected_time }})</a>
+                    <form method="post" action="/responses/{{ r.id }}/cancel">
+                        <button class="btn btn-sm btn-outline-danger">Отменить встречу</button>
+                    </form>
+                </div>
+                {% endif %}
+            </div>
+        </div>
+        {% else %}
+        <p class="text-muted">Вы еще не откликались на чужие планы.</p>
+        {% endfor %}
+    </div>
+</div>
+
+{% if blocked_list %}
+<div class="card mt-4">
+    <h5 class="mb-3">Чёрный список ({{ blocked_list|length }})</h5>
+    {% for b in blocked_list %}
+    <div class="d-flex justify-content-between align-items-center py-2 border-top">
+        <div class="d-flex align-items-center gap-2">
+            <span class="avatar-circle" style="width: 32px; height: 32px; font-size: 0.85rem;">
+                {% if b.blocked_user.photo_url %}
+                    <img src="{{ b.blocked_user.photo_url }}" alt="{{ b.blocked_user.username }}">
+                {% else %}
+                    {{ b.blocked_user.username[0] }}
+                {% endif %}
+            </span>
+            <b>{{ b.blocked_user.username }}</b>
+        </div>
+        <form method="post" action="/unblock/{{ b.blocked_id }}">
+            <input type="hidden" name="redirect_to" value="/profile">
+            <button class="btn btn-sm btn-outline-secondary">Разблокировать</button>
+        </form>
+    </div>
+    {% endfor %}
+</div>
+{% endif %}
+{% endblock %}

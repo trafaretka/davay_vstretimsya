@@ -1,0 +1,371 @@
+{% extends "base.html" %}
+{% block content %}
+<style>
+    .navbar { margin-bottom: 12px !important; }
+    .container { max-width: 100% !important; padding: 0 20px !important; }
+    .fullscreen-chat {
+        display: flex;
+        flex-direction: column;
+        height: calc(100vh - 96px);
+        background: #ffffff;
+        border-radius: 18px;
+        border: 1px solid var(--border-color);
+        box-shadow: 0 10px 30px rgba(15, 23, 42, 0.06);
+        padding: 18px 22px;
+    }
+    .chat-messages-area {
+        flex: 1;
+        overflow-y: auto;
+        background: #f8fafc;
+        padding: 18px 24px;
+        border-radius: 14px;
+        border: 1px solid var(--border-color);
+        margin-bottom: 8px;
+        display: flex;
+        flex-direction: column;
+        gap: 12px;
+    }
+    .msg-row {
+        display: flex;
+        align-items: flex-start;
+        gap: 12px;
+        max-width: 720px;
+    }
+    .msg-bubble {
+        padding: 10px 14px;
+        border-radius: 14px;
+        border-top-left-radius: 4px;
+        background: #ffffff;
+        border: 1px solid #e2e8f0;
+        box-shadow: 0 2px 6px rgba(15, 23, 42, 0.03);
+        min-width: 180px;
+    }
+    .msg-bubble.is-me {
+        background: #fff1f5;
+        border-color: #fecdd3;
+    }
+    .msg-author-me { color: var(--primary); }
+    .msg-actions {
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+        margin-left: 12px;
+    }
+    .msg-action-btn {
+        background: #ffffff;
+        border: 1px solid #fecdd3;
+        color: #475569;
+        border-radius: 6px;
+        padding: 2px 8px;
+        font-size: 0.75rem;
+        font-weight: 600;
+        cursor: pointer;
+        transition: 0.15s;
+    }
+    .msg-action-btn:hover {
+        background: #ffe4e6;
+        color: #0f172a;
+    }
+    .msg-action-btn.delete-link {
+        color: #dc2626;
+    }
+    .msg-action-btn.delete-link:hover {
+        background: #fee2e2;
+    }
+    .msg-action-btn.danger {
+        background: #ef4444;
+        border-color: #ef4444;
+        color: #ffffff;
+    }
+    .msg-action-btn.danger:hover { background: #dc2626; }
+    .inline-edit-box {
+        display: flex;
+        flex-direction: column;
+        gap: 8px;
+        margin-top: 4px;
+        min-width: 260px;
+    }
+    .inline-edit-input {
+        width: 100%;
+        padding: 7px 10px;
+        border: 1.5px solid var(--primary);
+        border-radius: 8px;
+        font-size: 0.92rem;
+        background: #ffffff;
+        color: #0f172a;
+        outline: none;
+    }
+</style>
+
+<div class="fullscreen-chat">
+    <div class="card-header d-flex justify-content-between align-items-center flex-wrap gap-2" style="margin-bottom: 12px; padding-bottom: 12px;">
+        <div class="d-flex align-items-center gap-3">
+            <a href="/profile" class="btn btn-sm btn-outline-secondary">← Назад</a>
+            <span class="avatar-circle" style="width: 44px; height: 44px; font-size: 1.15rem;">
+                {% if other_user.photo_url %}
+                    <img src="{{ other_user.photo_url }}" alt="{{ other_user.username }}">
+                {% else %}
+                    {{ other_user.username[0] }}
+                {% endif %}
+            </span>
+            <div>
+                <h5 class="mb-0">Чат: {{ resp.plan.title }}</h5>
+                <small class="text-muted">
+                    Собеседник: <b>{{ other_user.username }}</b> | 
+                    Время: <b>{{ resp.plan.plan_date }} в {{ resp.selected_time }}</b> | 
+                    Статус: <b id="chatStatusText">{{ resp.status }}</b>
+                </small>
+            </div>
+        </div>
+        {% if not blocked %}
+        <form method="post" action="/block/{{ other_user.id }}">
+            <input type="hidden" name="redirect_to" value="/chat/{{ resp.id }}">
+            <button class="btn btn-sm btn-danger">Заблокировать</button>
+        </form>
+        {% elif i_blocked %}
+        <form method="post" action="/unblock/{{ other_user.id }}">
+            <input type="hidden" name="redirect_to" value="/chat/{{ resp.id }}">
+            <button class="btn btn-sm btn-success">Разблокировать</button>
+        </form>
+        {% endif %}
+    </div>
+
+    <div id="chatBox" class="chat-messages-area"></div>
+
+    <div id="typingIndicator" class="typing-indicator"></div>
+
+    <div id="chatFooter">
+        {% if i_blocked %}
+            <div class="alert alert-warning mb-0 py-2">Вы заблокировали этого пользователя. Нажмите «Разблокировать» выше, чтобы возобновить общение.</div>
+        {% elif blocked %}
+            <div class="alert alert-danger mb-0 py-2">Отправка сообщений невозможна: собеседник ограничил вам доступ.</div>
+        {% elif resp.status != 'Подтверждена' %}
+            <div class="alert alert-secondary mb-0 py-2">Встреча отменена. Отправка новых сообщений прекращена.</div>
+        {% else %}
+            <form id="chatForm" method="post" action="/chat/{{ resp.id }}/send" class="d-flex gap-2">
+                <input type="text" id="msgInput" name="text" class="form-control mb-0" placeholder="Введите сообщение..." autocomplete="off" required>
+                <button type="submit" class="btn btn-primary">Отправить</button>
+            </form>
+        {% endif %}
+    </div>
+</div>
+
+<script>
+    const currentUserId = {{ user.id }};
+    const respId = {{ resp.id }};
+    const wasBlocked = {{ 'true' if blocked else 'false' }};
+    const canSend = {{ 'true' if can_send else 'false' }};
+    const myPhoto = "{{ user.photo_url }}";
+    const otherPhoto = "{{ other_user.photo_url }}";
+    const chatBox = document.getElementById('chatBox');
+    const typingEl = document.getElementById('typingIndicator');
+
+    let messagesCache = [
+        {% for m in messages %}
+        {
+            id: {{ m.id }},
+            sender_id: {{ m.sender_id }},
+            sender_name: {{ m.sender.username | tojson }},
+            text: {{ m.text | tojson }},
+            time: "{{ m.created_at.strftime('%H:%M') }}"
+        },
+        {% endfor %}
+    ];
+
+    let editingMsgId = null;
+    let deletingMsgId = null;
+    let lastTypingSent = 0;
+
+    function escapeHtml(text) {
+        const div = document.createElement('div');
+        div.textContent = text;
+        return div.innerHTML;
+    }
+
+    function renderMessages(scrollToBottom = false) {
+        if (messagesCache.length === 0) {
+            chatBox.innerHTML = '<p class="text-center text-muted" style="margin-top: 150px;">Сообщений пока нет. Напишите первым!</p>';
+            return;
+        }
+
+        let html = '';
+        for (const m of messagesCache) {
+            const isMe = m.sender_id === currentUserId;
+            const photo = isMe ? myPhoto : otherPhoto;
+            const avatarInner = photo ? '<img src="' + photo + '" alt="">' : escapeHtml(m.sender_name.charAt(0));
+            const bubbleClass = isMe ? 'is-me' : '';
+            const authorClass = isMe ? 'msg-author-me' : '';
+            const youTag = isMe ? ' (Вы)' : '';
+
+            let actionsHtml = '';
+            if (isMe && canSend && editingMsgId !== m.id) {
+                if (deletingMsgId === m.id) {
+                    actionsHtml = '<span class="msg-actions">' +
+                        '<button type="button" class="msg-action-btn danger" onclick="confirmDelete(' + m.id + ')">Подтвердить удаление</button>' +
+                        '<button type="button" class="msg-action-btn" onclick="cancelActions()">Отмена</button>' +
+                        '</span>';
+                } else {
+                    actionsHtml = '<span class="msg-actions">' +
+                        '<button type="button" class="msg-action-btn" onclick="startEdit(' + m.id + ')">Изменить</button>' +
+                        '<button type="button" class="msg-action-btn delete-link" onclick="startDelete(' + m.id + ')">Удалить</button>' +
+                        '</span>';
+                }
+            }
+
+            let bodyHtml = '';
+            if (editingMsgId === m.id) {
+                bodyHtml = '<div class="inline-edit-box">' +
+                    '<input type="text" id="inlineEditInput_' + m.id + '" class="inline-edit-input" value="' + escapeHtml(m.text) + '" onkeydown="handleEditKey(event, ' + m.id + ')">' +
+                    '<div class="d-flex gap-2">' +
+                    '<button type="button" class="btn btn-sm btn-primary" style="padding: 4px 12px; font-size: 0.8rem;" onclick="saveEdit(' + m.id + ')">Сохранить</button>' +
+                    '<button type="button" class="btn btn-sm btn-outline-secondary" style="padding: 4px 12px; font-size: 0.8rem;" onclick="cancelActions()">Отмена</button>' +
+                    '</div></div>';
+            } else {
+                bodyHtml = '<div style="color: #1e293b; white-space: pre-wrap;">' + escapeHtml(m.text) + '</div>';
+            }
+
+            html += '<div class="msg-row">' +
+                    '<span class="avatar-circle" style="width: 34px; height: 34px; font-size: 0.85rem; margin-top: 2px;">' + avatarInner + '</span>' +
+                    '<div class="msg-bubble ' + bubbleClass + '">' +
+                    '<div class="small fw-bold mb-1 d-flex justify-content-between align-items-center gap-2">' +
+                    '<span class="' + authorClass + '">' + escapeHtml(m.sender_name) + youTag +
+                    '<span class="text-muted" style="font-weight: 400; font-size: 0.75rem; margin-left: 4px;">' + m.time + '</span></span>' +
+                    actionsHtml +
+                    '</div>' +
+                    bodyHtml +
+                    '</div></div>';
+        }
+
+        chatBox.innerHTML = html;
+
+        if (editingMsgId !== null) {
+            const inp = document.getElementById('inlineEditInput_' + editingMsgId);
+            if (inp) {
+                inp.focus();
+                inp.setSelectionRange(inp.value.length, inp.value.length);
+            }
+        }
+
+        if (scrollToBottom) {
+            chatBox.scrollTop = chatBox.scrollHeight;
+        }
+    }
+
+    function startEdit(msgId) {
+        editingMsgId = msgId;
+        deletingMsgId = null;
+        renderMessages(false);
+    }
+
+    function startDelete(msgId) {
+        deletingMsgId = msgId;
+        editingMsgId = null;
+        renderMessages(false);
+    }
+
+    function cancelActions() {
+        editingMsgId = null;
+        deletingMsgId = null;
+        renderMessages(false);
+    }
+
+    function handleEditKey(e, msgId) {
+        if (e.key === 'Enter') {
+            e.preventDefault();
+            saveEdit(msgId);
+        } else if (e.key === 'Escape') {
+            cancelActions();
+        }
+    }
+
+    async function saveEdit(msgId) {
+        const inp = document.getElementById('inlineEditInput_' + msgId);
+        if (!inp) return;
+        const newText = inp.value.trim();
+        if (!newText) return;
+
+        editingMsgId = null;
+        const formData = new FormData();
+        formData.append('text', newText);
+        const res = await fetch('/chat/message/' + msgId + '/edit', { method: 'POST', body: formData });
+        if (res.ok) await refreshChat(false);
+    }
+
+    async function confirmDelete(msgId) {
+        deletingMsgId = null;
+        const res = await fetch('/chat/message/' + msgId + '/delete', { method: 'POST' });
+        if (res.ok) await refreshChat(false);
+    }
+
+    async function refreshChat(forceScroll = false) {
+        try {
+            const res = await fetch('/api/chat/' + respId + '/messages');
+            if (!res.ok) return;
+            const data = await res.json();
+
+            document.getElementById('chatStatusText').textContent = data.status;
+
+            if (data.blocked !== wasBlocked || data.status !== 'Подтверждена') {
+                location.reload();
+                return;
+            }
+
+            if (data.is_typing) {
+                typingEl.innerHTML = '<span>' + escapeHtml(data.other_name) + ' печатает</span><span class="typing-dots"><span></span><span></span><span></span></span>';
+            } else {
+                typingEl.innerHTML = '';
+            }
+
+            if (editingMsgId !== null || deletingMsgId !== null) return;
+
+            const oldJson = JSON.stringify(messagesCache);
+            const newJson = JSON.stringify(data.messages);
+            if (oldJson !== newJson || forceScroll) {
+                const isNewMessage = data.messages.length > messagesCache.length;
+                messagesCache = data.messages;
+                renderMessages(forceScroll || isNewMessage);
+            }
+        } catch (e) {}
+    }
+
+    renderMessages(true);
+
+    const msgInput = document.getElementById('msgInput');
+    if (msgInput) {
+        msgInput.addEventListener('input', () => {
+            const now = Date.now();
+            if (now - lastTypingSent > 1500) {
+                lastTypingSent = now;
+                fetch('/api/chat/' + respId + '/typing', { method: 'POST' });
+            }
+        });
+    }
+
+    const chatForm = document.getElementById('chatForm');
+    if (chatForm) {
+        chatForm.addEventListener('submit', async (e) => {
+            e.preventDefault();
+            const text = msgInput.value.trim();
+            if (!text) return;
+
+            msgInput.value = '';
+            const formData = new FormData();
+            formData.append('text', text);
+
+            const res = await fetch('/chat/' + respId + '/send', {
+                method: 'POST',
+                headers: { 'X-Requested-With': 'XMLHttpRequest' },
+                body: formData
+            });
+
+            if (res.ok) {
+                await refreshChat(true);
+            } else {
+                location.reload();
+            }
+        });
+    }
+
+    setInterval(refreshChat, 1500);
+</script>
+{% endblock %}

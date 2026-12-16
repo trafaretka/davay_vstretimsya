@@ -1,0 +1,73 @@
+{% extends "base.html" %}
+{% block content %}
+<div class="chip-bar">
+    <a href="/?plan_date={{ selected_date }}" class="chip {% if not selected_category %}active{% endif %}">Все идеи</a>
+    <a href="/?category=Кофе+и+еда&plan_date={{ selected_date }}" class="chip {% if selected_category == 'Кофе и еда' %}active{% endif %}"> Кофе и еда</a>
+    <a href="/?category=Прогулка&plan_date={{ selected_date }}" class="chip {% if selected_category == 'Прогулка' %}active{% endif %}"> Прогулка</a>
+    <a href="/?category=Кино+и+культура&plan_date={{ selected_date }}" class="chip {% if selected_category == 'Кино и культура' %}active{% endif %}"> Кино и культура</a>
+    <a href="/?category=Спорт&plan_date={{ selected_date }}" class="chip {% if selected_category == 'Спорт' %}active{% endif %}"> Спорт</a>
+</div>
+
+<div class="card mb-4" style="padding: 16px 20px;">
+    <form method="get" action="/" class="d-flex align-items-end gap-2 flex-wrap">
+        <input type="hidden" name="category" value="{{ selected_category }}">
+        <div style="flex: 1; min-width: 200px;">
+            <label class="form-label mb-1">Фильтр по дате встречи</label>
+            <input type="date" name="plan_date" value="{{ selected_date }}" class="form-control mb-0">
+        </div>
+        <button type="submit" class="btn btn-primary">Показать на эту дату</button>
+        {% if selected_date or selected_category %}
+        <a href="/" class="btn btn-outline-secondary">Сбросить всё</a>
+        {% endif %}
+    </form>
+</div>
+
+<div class="row">
+    {% for p in plans %}
+    <div class="col-md-6">
+        <div class="card {% if p.is_promoted %}border-warning{% endif %}">
+            <!-- Блок-анкета автора с крупным фото -->
+            <div class="profile-banner-top" onclick="openUserModal('{{ p.author.username }}', '{{ p.author.age }}', '{{ p.author.bio | replace('\n', ' ') | replace('\'', '') }}', '{{ p.author.photo_url }}')" title="Открыть полную анкету">
+                <div class="profile-photo-lg">
+                    {% if p.author.photo_url %}
+                        <img src="{{ p.author.photo_url }}" alt="{{ p.author.username }}">
+                    {% else %}
+                        {{ p.author.username[0] }}
+                    {% endif %}
+                </div>
+                <div style="flex: 1; min-width: 0;">
+                    <div class="d-flex justify-content-between align-items-center">
+                        <div class="fw-bold" style="font-size: 1.05rem;">{{ p.author.username }}, {{ p.author.age }}</div>
+                        {% if p.is_promoted %}
+                        <span class="badge bg-warning"> ТОП</span>
+                        {% endif %}
+                    </div>
+                    <div class="text-muted small" style="white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">
+                        {{ p.author.bio if p.author.bio else 'Нажмите, чтобы посмотреть анкету ↗' }}
+                    </div>
+                </div>
+            </div>
+
+            <!-- Детали плана -->
+            <div>
+                <div class="d-flex gap-2 mb-2 flex-wrap">
+                    <span class="badge bg-secondary">{{ p.category }}</span>
+                    <span class="badge bg-info-soft"> Откликов: {{ p.responses|length }}</span>
+                </div>
+                <h5 class="mb-2">{{ p.title }}</h5>
+                <p class="text-muted mb-1"> {{ p.location }}</p>
+                <p class="fw-bold text-primary mb-2"> {{ p.plan_date }} в {{ p.plan_time }}</p>
+                <p class="mb-0">{{ p.description }}</p>
+            </div>
+
+            <div class="card-footer">
+                <small class="text-muted">План #{{ p.id }}</small>
+                <a href="/plans/{{ p.id }}" class="btn btn-sm btn-primary">Откликнуться / Подробнее</a>
+            </div>
+        </div>
+    </div>
+    {% else %}
+    <div class="col-12"><div class="alert alert-info">По выбранным фильтрам планов пока нет. Создайте первый!</div></div>
+    {% endfor %}
+</div>
+{% endblock %}

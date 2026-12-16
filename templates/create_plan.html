@@ -1,0 +1,43 @@
+{% extends "base.html" %}
+{% block content %}
+<div class="col-md-7">
+    <div class="card">
+        <h4 class="mb-3"> Новый план встречи</h4>
+        {% if error %}<div class="alert alert-danger">{{ error }}</div>{% endif %}
+        <form method="post" action="/plans/new">
+            <div class="mb-2">
+                <label class="form-label">Занятие (название)</label>
+                <input type="text" name="title" placeholder="Например: Кофе в центре" class="form-control" required>
+            </div>
+            <div class="mb-2">
+                <label class="form-label">Категория</label>
+                <select name="category" class="form-select" required>
+                    <option value="Кофе и еда"> Кофе и еда</option>
+                    <option value="Прогулка"> Прогулка</option>
+                    <option value="Кино и культура"> Кино и культура</option>
+                    <option value="Спорт"> Спорт</option>
+                </select>
+            </div>
+            <div class="mb-2">
+                <label class="form-label">Район или публичное место</label>
+                <input type="text" name="location" placeholder="Центр, кофейня на площади" class="form-control" required>
+            </div>
+            <div class="row mb-2">
+                <div class="col-md-6">
+                    <label class="form-label">Дата</label>
+                    <input type="date" name="plan_date" min="{{ today }}" class="form-control" required>
+                </div>
+                <div class="col-md-6">
+                    <label class="form-label">Время</label>
+                    <input type="time" name="plan_time" class="form-control" required>
+                </div>
+            </div>
+            <div class="mb-3">
+                <label class="form-label">Описание</label>
+                <textarea name="description" class="form-control" rows="3" placeholder="Расскажите, как планируете провести время..." required></textarea>
+            </div>
+            <button type="submit" class="btn btn-success w-100">Опубликовать план</button>
+        </form>
+    </div>
+</div>
+{% endblock %}

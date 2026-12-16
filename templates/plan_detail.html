@@ -1,0 +1,162 @@
+{% extends "base.html" %}
+{% block content %}
+<style>
+    .plan-single-card {
+        max-width: 680px;
+        margin: 0 auto;
+        background: #ffffff;
+        border-radius: 20px;
+        padding: 28px;
+        box-shadow: 0 10px 30px rgba(15, 23, 42, 0.06);
+        border: 1px solid var(--border-color);
+    }
+    .plan-meta-grid {
+        display: grid;
+        grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+        gap: 12px;
+        background: #f8fafc;
+        padding: 14px 18px;
+        border-radius: 14px;
+        border: 1px solid #e2e8f0;
+        margin: 16px 0;
+    }
+    .meta-item-label {
+        font-size: 0.78rem;
+        color: var(--text-muted);
+        text-transform: uppercase;
+        letter-spacing: 0.4px;
+        font-weight: 700;
+    }
+    .meta-item-value {
+        font-size: 0.98rem;
+        font-weight: 700;
+        color: #0f172a;
+        margin-top: 2px;
+    }
+    .time-option-box {
+        border: 1.5px solid #e2e8f0;
+        border-radius: 14px;
+        padding: 14px 16px;
+        margin-bottom: 12px;
+        cursor: pointer;
+        transition: all 0.15s ease;
+    }
+    .time-option-box.selected {
+        border-color: var(--primary);
+        background: #fff1f5;
+    }
+    .alt-inputs-grid {
+        display: grid;
+        grid-template-columns: 1fr 1fr;
+        gap: 12px;
+        margin-top: 12px;
+        padding-top: 12px;
+        border-top: 1px solid #fecdd3;
+    }
+    .alt-inputs-grid.hidden {
+        display: none;
+    }
+</style>
+
+<div class="plan-single-card">
+    <div class="d-flex justify-content-between align-items-center mb-3">
+        <a href="/" class="btn btn-sm btn-outline-secondary">← К ленте планов</a>
+        <span class="badge bg-secondary">{{ plan.category }}</span>
+    </div>
+
+    {% if error %}<div class="alert alert-danger">{{ error }}</div>{% endif %}
+
+    <div class="profile-banner-top" onclick="openUserModal('{{ plan.author.username }}', '{{ plan.author.age }}', '{{ plan.author.bio | replace('\n', ' ') | replace('\'', '') }}', '{{ plan.author.photo_url }}')" title="Открыть анкету автора">
+        <div class="profile-photo-lg" style="width: 54px; height: 54px; font-size: 1.3rem;">
+            {% if plan.author.photo_url %}
+                <img src="{{ plan.author.photo_url }}" alt="{{ plan.author.username }}">
+            {% else %}
+                {{ plan.author.username[0] }}
+            {% endif %}
+        </div>
+        <div>
+            <div class="fw-bold">{{ plan.author.username }}, {{ plan.author.age }} лет</div>
+            <div class="text-muted small">{{ plan.author.bio if plan.author.bio else 'Нажмите, чтобы посмотреть анкету автора' }}</div>
+        </div>
+    </div>
+
+    <h3 class="mb-2">{{ plan.title }}</h3>
+    <p style="color: #334155; margin-bottom: 0;">{{ plan.description }}</p>
+
+    <div class="plan-meta-grid">
+        <div>
+            <div class="meta-item-label">Место встречи</div>
+            <div class="meta-item-value">{{ plan.location }}</div>
+        </div>
+        <div>
+            <div class="meta-item-label">Дата и время</div>
+            <div class="meta-item-value text-primary">{{ plan.plan_date }} в {{ plan.plan_time }}</div>
+        </div>
+    </div>
+
+    <div class="border-top pt-2 mt-3">
+        {% if plan.author_id == user.id %}
+            <div class="alert alert-secondary mb-0">Это ваш план. Управлять откликами можно в личном кабинете.</div>
+        {% elif blocked %}
+            <div class="alert alert-danger mb-0">Отклик недоступен из-за действующей блокировки между пользователями.</div>
+        {% elif existing_resp %}
+            <div class="alert alert-info mb-0">Вы уже откликнулись на этот план. Текущий статус: <b>{{ existing_resp.status }}</b>. <a href="/profile">Перейти в кабинет</a></div>
+        {% else %}
+            <h5 class="mb-3">Откликнуться на встречу</h5>
+            <form method="post" action="/plans/{{ plan.id }}/respond">
+                <div class="time-option-box selected" id="boxOriginal" onclick="selectTimeMode('original')">
+                    <label class="form-check mb-0">
+                        <input class="form-check-input" type="radio" name="time_choice" value="original" id="radioOriginal" checked>
+                        <span class="fw-bold">Подойдёт исходное время ({{ plan.plan_time }})</span>
+                    </label>
+                </div>
+
+                <div class="time-option-box" id="boxAlt" onclick="selectTimeMode('alternative')">
+                    <label class="form-check mb-0">
+                        <input class="form-check-input" type="radio" name="time_choice" value="alternative" id="radioAlt">
+                        <span class="fw-bold">Предложить своё время (до 2 вариантов)</span>
+                    </label>
+
+                    <div class="alt-inputs-grid hidden" id="altInputs" onclick="event.stopPropagation()">
+                        <div>
+                            <label class="form-label small">Вариант 1</label>
+                            <input type="time" name="alt_time_1" id="altTime1" class="form-control mb-0">
+                        </div>
+                        <div>
+                            <label class="form-label small">Вариант 2 (необязательно)</label>
+                            <input type="time" name="alt_time_2" class="form-control mb-0">
+                        </div>
+                    </div>
+                </div>
+
+                <button type="submit" class="btn btn-primary w-100 mt-2">Отправить отклик</button>
+            </form>
+        {% endif %}
+    </div>
+</div>
+
+<script>
+    function selectTimeMode(mode) {
+        const boxOrig = document.getElementById('boxOriginal');
+        const boxAlt = document.getElementById('boxAlt');
+        const radioOrig = document.getElementById('radioOriginal');
+        const radioAlt = document.getElementById('radioAlt');
+        const altInputs = document.getElementById('altInputs');
+        const altTime1 = document.getElementById('altTime1');
+
+        if (mode === 'original') {
+            radioOrig.checked = true;
+            boxOrig.classList.add('selected');
+            boxAlt.classList.remove('selected');
+            altInputs.classList.add('hidden');
+            altTime1.required = false;
+        } else {
+            radioAlt.checked = true;
+            boxAlt.classList.add('selected');
+            boxOrig.classList.remove('selected');
+            altInputs.classList.remove('hidden');
+            altTime1.required = true;
+        }
+    }
+</script>
+{% endblock %}

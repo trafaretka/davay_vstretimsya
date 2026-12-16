@@ -1,0 +1,130 @@
+{% extends "base.html" %}
+{% block content %}
+<style>
+    .auth-wrapper { max-width: 430px; margin: 16px auto 0; }
+    .auth-card {
+        background: #ffffff; border-radius: 20px; padding: 30px 28px;
+        box-shadow: 0 10px 30px rgba(15, 23, 42, 0.08); border: 1px solid #e2e8f0;
+    }
+    .auth-tabs { display: flex; border-bottom: 2px solid #f1f5f9; margin-bottom: 22px; }
+    .auth-tab {
+        flex: 1; text-align: center; padding: 10px 0; font-weight: 700; font-size: 0.98rem;
+        color: #64748b; cursor: pointer; border-bottom: 2px solid transparent; margin-bottom: -2px;
+    }
+    .auth-tab.active { color: #2563eb; border-bottom-color: #2563eb; }
+    .auth-title { text-align: center; font-size: 1.45rem; font-weight: 800; color: #0f172a; margin-bottom: 6px; }
+    .auth-subtitle { text-align: center; font-size: 0.9rem; color: #64748b; margin-bottom: 20px; }
+    .pwd-group { position: relative; margin-bottom: 14px; }
+    .pwd-group .form-control { margin-bottom: 0; padding-right: 42px; }
+    .pwd-toggle {
+        position: absolute; right: 12px; top: 50%; transform: translateY(-50%);
+        background: none; border: none; cursor: pointer; color: #64748b; font-size: 1.1rem;
+    }
+    .btn-auth {
+        width: 100%; padding: 12px; border-radius: 12px; background: #2563eb; color: #ffffff;
+        font-weight: 700; font-size: 0.98rem; border: none; cursor: pointer; margin-top: 6px;
+    }
+    .btn-auth:hover { background: #1d4ed8; }
+    .auth-switch-hint { text-align: center; margin-top: 16px; font-size: 0.9rem; color: #64748b; }
+    .auth-switch-hint a { color: #2563eb; font-weight: 600; text-decoration: none; cursor: pointer; }
+    .hidden { display: none; }
+</style>
+
+<div class="auth-wrapper">
+    <div class="auth-card">
+        <div class="auth-tabs">
+            <div class="auth-tab active" id="tab-login" onclick="switchTab('login')">Вход</div>
+            <div class="auth-tab" id="tab-register" onclick="switchTab('register')">Регистрация</div>
+        </div>
+
+        {% if error %}
+        <div class="alert alert-danger" style="font-size: 0.88rem; padding: 10px 14px;">{{ error }}</div>
+        {% endif %}
+
+        <!-- ФОРМА ВХОДА -->
+        <div id="form-login">
+            <div class="auth-title">Добро пожаловать</div>
+            <div class="auth-subtitle">Войдите в аккаунт «Давай встретимся»</div>
+
+            <form method="post" action="/login">
+                <label class="form-label">Имя пользователя</label>
+                <input type="text" name="username" placeholder="Введите логин" class="form-control" required>
+
+                <label class="form-label">Пароль</label>
+                <div class="pwd-group">
+                    <input type="password" name="password" id="login-pwd" placeholder="Введите пароль" class="form-control" required>
+                    <button type="button" class="pwd-toggle" onclick="togglePwd('login-pwd')" title="Показать пароль"></button>
+                </div>
+
+                <button type="submit" class="btn-auth">Войти</button>
+            </form>
+
+            <div class="auth-switch-hint">
+                У вас ещё нет аккаунта? <a onclick="switchTab('register')">Создать</a>
+            </div>
+        </div>
+
+        <!-- ФОРМА РЕГИСТРАЦИИ -->
+        <div id="form-register" class="hidden">
+            <div class="auth-title">Создать анкету</div>
+            <div class="auth-subtitle">Регистрация доступна пользователям от 18 лет</div>
+
+            <form method="post" action="/register" enctype="multipart/form-data">
+                <label class="form-label">Имя пользователя</label>
+                <input type="text" name="username" placeholder="Придумайте логин" class="form-control" required>
+
+                <label class="form-label">Пароль</label>
+                <div class="pwd-group">
+                    <input type="password" name="password" id="reg-pwd" placeholder="Придумайте пароль" class="form-control" required>
+                    <button type="button" class="pwd-toggle" onclick="togglePwd('reg-pwd')" title="Показать пароль"></button>
+                </div>
+
+                <label class="form-label">Дата рождения (18+)</label>
+                <input type="date" name="birth_date" class="form-control" required>
+
+                <label class="form-label">Фотография профиля (необязательно)</label>
+                <input type="file" name="photo" accept="image/*" class="form-control" style="padding: 8px;">
+
+                <label class="form-label">О себе</label>
+                <textarea name="bio" class="form-control" rows="2" placeholder="Коротко о ваших интересах..."></textarea>
+
+                <button type="submit" class="btn-auth">Создать профиль</button>
+            </form>
+
+            <div class="auth-switch-hint">
+                Уже есть аккаунт? <a onclick="switchTab('login')">Войти</a>
+            </div>
+        </div>
+    </div>
+</div>
+
+<script>
+    function switchTab(mode) {
+        const loginForm = document.getElementById('form-login');
+        const regForm = document.getElementById('form-register');
+        const tabLogin = document.getElementById('tab-login');
+        const tabReg = document.getElementById('tab-register');
+
+        if (mode === 'login') {
+            loginForm.classList.remove('hidden');
+            regForm.classList.add('hidden');
+            tabLogin.classList.add('active');
+            tabReg.classList.remove('active');
+        } else {
+            loginForm.classList.add('hidden');
+            regForm.classList.remove('hidden');
+            tabLogin.classList.remove('active');
+            tabReg.classList.add('active');
+        }
+    }
+
+    function togglePwd(inputId) {
+        const input = document.getElementById(inputId);
+        input.type = input.type === 'password' ? 'text' : 'password';
+    }
+
+    {% if error and ('18' in error or 'Логин' in error) %}
+    switchTab('register');
+    {% endif %}
+</script>
+{% endblock %}
